@@ -1276,73 +1276,79 @@ if CLIENT then
         end
     end)
 
+    local BON_MODEL    = "models/gentoi/walterfiles/witheredbon.mdl"
+    local infoboxMat   = Material("gentoi/witheredbon/Full_Body_Bon_Infobox.png")
+    local whiteMat     = Material("models/debug/debugwhite")
+    local INFO_SIZE    = 1000
+    local INFO_OFFSET  = Vector(0, 0, 40)
+
+    local function DrawOutline(ent)
+        local rag = ent:GetNWEntity("OM_ragdollentity")
+        if IsValid(rag) then ent = rag end
+
+        if ent.pk_pill_ent then
+            if ent.pk_pill_ent.GetPuppet then
+                ent = ent.pk_pill_ent:GetPuppet()
+            else
+                ent = ent.pk_pill_ent
+            end
+        end
+
+        if not IsValid(ent) then return end
+
+        render.MaterialOverride(whiteMat)
+        render.SuppressEngineLighting(true)
+        render.SetColorModulation(1, 1, 1)
+        render.SetBlend(0.5)
+
+        cam.IgnoreZ(true)
+        ent:DrawModel()
+        cam.IgnoreZ(false)
+
+        render.SetBlend(1)
+        render.SuppressEngineLighting(false)
+        render.MaterialOverride(nil)
+    end
+
+    -- Desempenho: o hook roda a cada passe de translúcidos (profiler: ~0,48 ms/chamada,
+    -- o mais caro do servidor). Agora: ignora passes de depth/skybox, usa a lista em cache
+    -- (em vez de ents.FindByModel por chamada) e não recria Material/closure por entidade.
     hook.Add("PostDrawTranslucentRenderables", "witheredbon_2ddisplay_gentoi", function(bDrawingDepth, bDrawingSkybox)
-        local ply = LocalPlayer()
-        if !IsValid(ply) then return end
+        if bDrawingDepth or bDrawingSkybox then return end
+        if not IsValid(LocalPlayer()) then return end
 
-        for _, v in ipairs(ents.FindByModel("models/gentoi/walterfiles/witheredbon.mdl")) do
-            if !IsValid(v) then continue end
-            if v:GetNoDraw() then continue end
-            
-            if v:GetNW2Float("witheredbon_2ddisplay_gentoi") >= CurTime() then
-                local pos = v:GetRenderOrigin() + Vector(0, 0, 40)
+        local ct = CurTime()
 
-                local ang = EyeAngles()
-                ang:RotateAroundAxis(ang:Up(), -90)
-                ang:RotateAroundAxis(ang:Forward(), 90)
+        -- Infobox 2D sobre a Bon
+        local bons = pk_pills.findByModelCached and pk_pills.findByModelCached(BON_MODEL)
+            or ents.FindByModel(BON_MODEL)
+        local ang
 
-                cam.Start3D2D(pos, ang, 0.1)
-                    surface.SetMaterial(Material("gentoi/witheredbon/Full_Body_Bon_Infobox.png"))
+        for i = 1, #bons do
+            local v = bons[i]
+            if not IsValid(v) or v:GetNoDraw() then continue end
 
-                    local size = 1000
+            if v:GetNW2Float("witheredbon_2ddisplay_gentoi") >= ct then
+                if not ang then -- uma vez por passe, não por entidade
+                    ang = EyeAngles()
+                    ang:RotateAroundAxis(ang:Up(), -90)
+                    ang:RotateAroundAxis(ang:Forward(), 90)
+                end
 
+                cam.Start3D2D(v:GetRenderOrigin() + INFO_OFFSET, ang, 0.1)
+                    surface.SetMaterial(infoboxMat)
                     surface.SetDrawColor(255, 255, 255, 255)
-                    surface.DrawTexturedRect(0-size*0.5/3, -size*0.85, size*0.5, size+300)
+                    surface.DrawTexturedRect(-INFO_SIZE * 0.5 / 3, -INFO_SIZE * 0.85, INFO_SIZE * 0.5, INFO_SIZE + 300)
                 cam.End3D2D()
             end
         end
 
-        for v, _ in pairs(entities) do
-            local mat = Material("models/debug/debugwhite")
+        -- Contorno de quem está marcado
+        for v in pairs(entities) do
+            if not IsValid(v) then entities[v] = nil continue end
 
-            local function DrawOutline(ent)
-                local rag = ent:GetNWEntity("OM_ragdollentity")
-
-                if IsValid(rag) then
-                    ent = rag
-                end
-
-                if ent.pk_pill_ent then
-                    if ent.pk_pill_ent.GetPuppet then
-                        ent = ent.pk_pill_ent:GetPuppet()
-                    else
-                        ent = ent.pk_pill_ent
-                    end
-                end
-
-                if not IsValid(ent) then return end
-
-                render.MaterialOverride(mat)
-                render.SuppressEngineLighting(true)
-                render.SetColorModulation(1, 1, 1)
-                render.SetBlend(0.5)
-
-                cam.IgnoreZ(true)
-                ent:DrawModel()
-                cam.IgnoreZ(false)
-
-                render.SetBlend(1)
-                render.SuppressEngineLighting(false)
-                render.MaterialOverride(nil)
-            end
-
-            local ct = CurTime()
-
-            if v:GetNW2Float("outline_witheredbon_gentoi_distance", 0) >= ct then
-                DrawOutline(v)
-            end
-
-            if v:GetNW2Float("outline_witheredbon_gentoi", 0) >= ct then
+            if v:GetNW2Float("outline_witheredbon_gentoi_distance", 0) >= ct
+                or v:GetNW2Float("outline_witheredbon_gentoi", 0) >= ct then
                 DrawOutline(v)
             end
         end
