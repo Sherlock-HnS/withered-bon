@@ -1364,6 +1364,7 @@ pk_pills.packStart("Walten files 2", "PIll_bon_ds_withered", "pills/WITHEREDBONW
 pk_pills.register('PIll_bon_ds_withered', {
 
     printName='bon _withered',
+    hnsHitbox = {}, -- Hitbox API: caixa = hull da pill (tiros redirecionados)
         
     model="models/gentoi/walterfiles/witheredbon.mdl",
         
